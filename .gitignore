@@ -1,0 +1,12 @@
+build/
+build_*_*/
+sdkconfig.old
+CMakeCache.txt
+CMakeFiles/
+*.log
+.vscode/
+.idea/
+.cache/
+.clangd/
+.ccls-cache/
+managed_components/
