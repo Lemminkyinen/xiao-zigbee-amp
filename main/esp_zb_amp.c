@@ -128,8 +128,11 @@ static void esp_zb_task(void *pvParameters)
     /* initialize Zigbee stack */
     esp_zb_cfg_t zb_nwk_cfg = ESP_ZB_ZED_CONFIG();
     esp_zb_init(&zb_nwk_cfg);
+
     esp_zb_on_off_light_cfg_t amp_cfg = ESP_ZB_DEFAULT_ON_OFF_LIGHT_CONFIG();
+    amp_cfg.on_off_cfg.on_off = true;
     esp_zb_ep_list_t *amp_ep = esp_zb_on_off_light_ep_create(HA_ESP_LIGHT_ENDPOINT, &amp_cfg);
+
     zcl_basic_manufacturer_info_t info = {
         .manufacturer_name = ESP_MANUFACTURER_NAME,
         .model_identifier = ESP_MODEL_IDENTIFIER,
