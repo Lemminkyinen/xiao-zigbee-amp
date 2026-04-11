@@ -14,7 +14,21 @@
 
 #define AMP_DEFAULT_ON true
 #define AMP_CTRL_GPIO GPIO_NUM_2
+#define WIFI_ENABLE_GPIO GPIO_NUM_3
+#define WIFI_ANT_CONF_GPIO GPIO_NUM_14
+
 static const char *TAG = "ESP_ZB_AMP";
+
+
+void configure_external_antenna() {
+    ESP_LOGI(TAG, "Configuring to use external antenna");
+    gpio_set_direction(WIFI_ENABLE_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_level(WIFI_ENABLE_GPIO, 0);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    gpio_set_direction(WIFI_ANT_CONF_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_level(WIFI_ANT_CONF_GPIO, 1);
+    ESP_LOGI(TAG, "External antenna in use");
+}
 
 void amp_driver_set_power(bool power_on)
 {
@@ -148,6 +162,7 @@ static void esp_zb_task(void *pvParameters)
 
 void app_main(void)
 {
+    configure_external_antenna();
     esp_zb_platform_config_t config = {
         .radio_config = ESP_ZB_DEFAULT_RADIO_CONFIG(),
         .host_config = ESP_ZB_DEFAULT_HOST_CONFIG(),
