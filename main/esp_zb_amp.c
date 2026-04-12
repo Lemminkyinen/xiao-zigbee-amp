@@ -1,12 +1,12 @@
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "driver/gpio.h"
 #include "esp_check.h"
 #include "esp_log.h"
-#include "nvs_flash.h"
-#include "ha/esp_zigbee_ha_standard.h"
-#include "zcl_utility.h"
 #include "esp_zb_amp.h"
-#include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "ha/esp_zigbee_ha_standard.h"
+#include "nvs_flash.h"
+#include "zcl_utility.h"
 
 #if !defined ZB_ED_ROLE
 #error Define ZB_ED_ROLE in idf.py menuconfig to compile amplifier switch (End Device) source code.
@@ -16,11 +16,32 @@
 #define AMP_CTRL_GPIO GPIO_NUM_2
 #define WIFI_ENABLE_GPIO GPIO_NUM_3
 #define WIFI_ANT_CONF_GPIO GPIO_NUM_14
+#define USER_LED_GPIO GPIO_NUM_15
 
 static const char *TAG = "ESP_ZB_AMP";
 
+typedef enum {
+    LED_STATE_AMP_OFF = 0,
+    LED_STATE_AMP_ON = 1,
+} led_state_t;
+
+
+static void user_led_set_raw(bool on)
+{
+    // LED on when GPIO15 is LOW (active low)
+    gpio_set_level(USER_LED_GPIO, on ? 0 : 1);
+}
+
+static void led_apply_state(led_state_t state)
+{
+    switch (state) {
+        case LED_STATE_AMP_OFF:        user_led_set_raw(false);   break;
+        case LED_STATE_AMP_ON:         user_led_set_raw(true);    break;
+    }
+}
 
 void configure_external_antenna() {
+    // https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/#hardware-overview
     ESP_LOGI(TAG, "Configuring to use external antenna");
     gpio_set_direction(WIFI_ENABLE_GPIO, GPIO_MODE_OUTPUT);
     gpio_set_level(WIFI_ENABLE_GPIO, 0);
@@ -28,6 +49,22 @@ void configure_external_antenna() {
     gpio_set_direction(WIFI_ANT_CONF_GPIO, GPIO_MODE_OUTPUT);
     gpio_set_level(WIFI_ANT_CONF_GPIO, 1);
     ESP_LOGI(TAG, "External antenna in use");
+}
+
+void configure_user_led() {
+    ESP_LOGI(TAG, "Configuring user led");
+    gpio_config_t io_conf = {
+        .pin_bit_mask = 1ULL << USER_LED_GPIO,
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&io_conf);
+
+    // turn LED off initially (active low)
+    gpio_set_level(USER_LED_GPIO, 1);
+    ESP_LOGI(TAG, "User led configured");
 }
 
 void amp_driver_set_power(bool power_on)
@@ -46,7 +83,9 @@ static esp_err_t deferred_driver_init(void)
     io_conf.intr_type = GPIO_INTR_DISABLE;
 
     ESP_RETURN_ON_ERROR(gpio_config(&io_conf), TAG, "Failed to configure AMP_CTRL_GPIO");
+    // The amplifier is ON when power is turned on
     amp_driver_set_power(AMP_DEFAULT_ON);
+    led_apply_state(LED_STATE_AMP_ON);
     return ESP_OK;
 }
 
@@ -116,6 +155,8 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
             if (message->attribute.id == ESP_ZB_ZCL_ATTR_ON_OFF_ON_OFF_ID && message->attribute.data.type == ESP_ZB_ZCL_ATTR_TYPE_BOOL) {
                 amp_state = message->attribute.data.value ? *(bool *)message->attribute.data.value : amp_state;
                 ESP_LOGI(TAG, "Amplifier turned %s", amp_state ? "ON" : "OFF");
+                led_apply_state(amp_state ? LED_STATE_AMP_ON : LED_STATE_AMP_OFF);
+                ESP_LOGI(TAG, "Led turned %s", amp_state ? "ON" : "OFF");
                 amp_driver_set_power(amp_state);
             }
         }
@@ -169,5 +210,6 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(esp_zb_platform_config(&config));
+    configure_user_led();
     xTaskCreate(esp_zb_task, "Zigbee_main", 4096, NULL, 5, NULL);
 }
