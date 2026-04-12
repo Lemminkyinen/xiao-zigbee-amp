@@ -20,11 +20,11 @@
 
 static const char *TAG = "ESP_ZB_AMP";
 
-typedef enum {
+typedef enum
+{
     LED_STATE_AMP_OFF = 0,
     LED_STATE_AMP_ON = 1,
 } led_state_t;
-
 
 static void user_led_set_raw(bool on)
 {
@@ -34,13 +34,19 @@ static void user_led_set_raw(bool on)
 
 static void led_apply_state(led_state_t state)
 {
-    switch (state) {
-        case LED_STATE_AMP_OFF:        user_led_set_raw(false);   break;
-        case LED_STATE_AMP_ON:         user_led_set_raw(true);    break;
+    switch (state)
+    {
+    case LED_STATE_AMP_OFF:
+        user_led_set_raw(false);
+        break;
+    case LED_STATE_AMP_ON:
+        user_led_set_raw(true);
+        break;
     }
 }
 
-void configure_external_antenna() {
+void configure_external_antenna()
+{
     // https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/#hardware-overview
     ESP_LOGI(TAG, "Configuring to use external antenna");
     gpio_set_direction(WIFI_ENABLE_GPIO, GPIO_MODE_OUTPUT);
@@ -51,7 +57,8 @@ void configure_external_antenna() {
     ESP_LOGI(TAG, "External antenna in use");
 }
 
-void configure_user_led() {
+void configure_user_led()
+{
     ESP_LOGI(TAG, "Configuring user led");
     gpio_config_t io_conf = {
         .pin_bit_mask = 1ULL << USER_LED_GPIO,
@@ -96,39 +103,49 @@ static void bdb_start_top_level_commissioning_cb(uint8_t mode_mask)
 
 void esp_zb_app_signal_handler(esp_zb_app_signal_t *signal_struct)
 {
-    uint32_t *p_sg_p       = signal_struct->p_app_signal;
+    uint32_t *p_sg_p = signal_struct->p_app_signal;
     esp_err_t err_status = signal_struct->esp_err_status;
     esp_zb_app_signal_type_t sig_type = *p_sg_p;
-    switch (sig_type) {
+    switch (sig_type)
+    {
     case ESP_ZB_ZDO_SIGNAL_SKIP_STARTUP:
         ESP_LOGI(TAG, "Initialize Zigbee stack");
         esp_zb_bdb_start_top_level_commissioning(ESP_ZB_BDB_MODE_INITIALIZATION);
         break;
     case ESP_ZB_BDB_SIGNAL_DEVICE_FIRST_START:
     case ESP_ZB_BDB_SIGNAL_DEVICE_REBOOT:
-        if (err_status == ESP_OK) {
+        if (err_status == ESP_OK)
+        {
             ESP_LOGI(TAG, "Deferred driver initialization %s", deferred_driver_init() ? "failed" : "successful");
             ESP_LOGI(TAG, "Device started up in %s factory-reset mode", esp_zb_bdb_is_factory_new() ? "" : "non");
-            if (esp_zb_bdb_is_factory_new()) {
+            if (esp_zb_bdb_is_factory_new())
+            {
                 ESP_LOGI(TAG, "Start network steering");
                 esp_zb_bdb_start_top_level_commissioning(ESP_ZB_BDB_MODE_NETWORK_STEERING);
-            } else {
+            }
+            else
+            {
                 ESP_LOGI(TAG, "Device rebooted");
             }
-        } else {
+        }
+        else
+        {
             /* commissioning failed */
             ESP_LOGW(TAG, "Failed to initialize Zigbee stack (status: %s)", esp_err_to_name(err_status));
         }
         break;
     case ESP_ZB_BDB_SIGNAL_STEERING:
-        if (err_status == ESP_OK) {
+        if (err_status == ESP_OK)
+        {
             esp_zb_ieee_addr_t extended_pan_id;
             esp_zb_get_extended_pan_id(extended_pan_id);
             ESP_LOGI(TAG, "Joined network successfully (Extended PAN ID: %02x:%02x:%02x:%02x:%02x:%02x:%02x:%02x, PAN ID: 0x%04hx, Channel:%d, Short Address: 0x%04hx)",
                      extended_pan_id[7], extended_pan_id[6], extended_pan_id[5], extended_pan_id[4],
                      extended_pan_id[3], extended_pan_id[2], extended_pan_id[1], extended_pan_id[0],
                      esp_zb_get_pan_id(), esp_zb_get_current_channel(), esp_zb_get_short_address());
-        } else {
+        }
+        else
+        {
             ESP_LOGI(TAG, "Network steering was not successful (status: %s)", esp_err_to_name(err_status));
             esp_zb_scheduler_alarm((esp_zb_callback_t)bdb_start_top_level_commissioning_cb, ESP_ZB_BDB_MODE_NETWORK_STEERING, 1000);
         }
@@ -150,9 +167,12 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
                         message->info.status);
     ESP_LOGI(TAG, "Received message: endpoint(%d), cluster(0x%x), attribute(0x%x), data size(%d)", message->info.dst_endpoint, message->info.cluster,
              message->attribute.id, message->attribute.data.size);
-    if (message->info.dst_endpoint == HA_ESP_LIGHT_ENDPOINT) {
-        if (message->info.cluster == ESP_ZB_ZCL_CLUSTER_ID_ON_OFF) {
-            if (message->attribute.id == ESP_ZB_ZCL_ATTR_ON_OFF_ON_OFF_ID && message->attribute.data.type == ESP_ZB_ZCL_ATTR_TYPE_BOOL) {
+    if (message->info.dst_endpoint == HA_ESP_LIGHT_ENDPOINT)
+    {
+        if (message->info.cluster == ESP_ZB_ZCL_CLUSTER_ID_ON_OFF)
+        {
+            if (message->attribute.id == ESP_ZB_ZCL_ATTR_ON_OFF_ON_OFF_ID && message->attribute.data.type == ESP_ZB_ZCL_ATTR_TYPE_BOOL)
+            {
                 amp_state = message->attribute.data.value ? *(bool *)message->attribute.data.value : amp_state;
                 ESP_LOGI(TAG, "Amplifier turned %s", amp_state ? "ON" : "OFF");
                 led_apply_state(amp_state ? LED_STATE_AMP_ON : LED_STATE_AMP_OFF);
@@ -167,7 +187,8 @@ static esp_err_t zb_attribute_handler(const esp_zb_zcl_set_attr_value_message_t 
 static esp_err_t zb_action_handler(esp_zb_core_action_callback_id_t callback_id, const void *message)
 {
     esp_err_t ret = ESP_OK;
-    switch (callback_id) {
+    switch (callback_id)
+    {
     case ESP_ZB_CORE_SET_ATTR_VALUE_CB_ID:
         ret = zb_attribute_handler((esp_zb_zcl_set_attr_value_message_t *)message);
         break;
